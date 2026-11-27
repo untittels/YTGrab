@@ -1,0 +1,8 @@
+# XcodeGen output + build junk — all regenerated, none of it belongs in git
+YTGrab.xcodeproj/
+Generated/
+build/
+DerivedData/
+.DS_Store
+*.ipa
+*.xcarchive

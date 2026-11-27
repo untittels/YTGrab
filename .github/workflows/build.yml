@@ -1,0 +1,46 @@
+name: Build IPA
+
+on:
+  push:
+  workflow_dispatch:   # lets you trigger it by hand from the Actions tab
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned archive
+        run: |
+          xcodebuild \
+            -project YTGrab.xcodeproj \
+            -scheme YTGrab \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath build/YTGrab.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            archive
+
+      - name: Package unsigned .ipa
+        run: |
+          cd build
+          mkdir -p Payload
+          cp -R YTGrab.xcarchive/Products/Applications/YTGrab.app Payload/
+          zip -r YTGrab-unsigned.ipa Payload
+          rm -rf Payload
+
+      - name: Upload .ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: YTGrab-ipa
+          path: build/YTGrab-unsigned.ipa
+          if-no-files-found: error
