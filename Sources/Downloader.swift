@@ -1,5 +1,5 @@
 import Foundation
-import YouTubeKit
+@preconcurrency import YouTubeKit
 
 @MainActor
 final class Downloader: ObservableObject {
@@ -39,7 +39,7 @@ final class Downloader: ObservableObject {
     }
 
     // MARK: - Fast: single progressive file (video + audio already combined)
-    private func grabProgressive(_ streams: [Stream], title: String) async throws {
+    private func grabProgressive(_ streams: [YouTubeKit.Stream], title: String) async throws {
         let combined = streams.filterVideoAndAudio()
         guard let stream = combined.filter({ $0.isNativelyPlayable }).highestResolutionStream()
                 ?? combined.highestResolutionStream() else {
@@ -57,7 +57,7 @@ final class Downloader: ObservableObject {
     }
 
     // MARK: - Best: separate AVC video + AAC audio, then native remux
-    private func grabBest(_ streams: [Stream], title: String) async throws {
+    private func grabBest(_ streams: [YouTubeKit.Stream], title: String) async throws {
         let video = streams.filterVideoOnly()
             .filter { $0.fileExtension == .mp4 }
             .highestResolutionStream()
