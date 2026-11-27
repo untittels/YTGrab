@@ -40,12 +40,13 @@ final class Downloader: ObservableObject {
 
     // MARK: - Fast: single progressive file (video + audio already combined)
     private func grabProgressive(_ streams: [Stream], title: String) async throws {
-        let candidates = streams.filter { $0.includesVideoTrack && $0.includesAudioTrack }
-        guard let stream = candidates.max(by: {
-            ($0.videoResolution ?? 0) < ($1.videoResolution ?? 0)
-        }) else {
+        let combined = streams.filterVideoAndAudio()
+        guard let stream = combined.filter({ $0.isNativelyPlayable }).highestResolutionStream()
+                ?? combined.highestResolutionStream() else {
             phase = .failed("No progressive stream available — try Best."); return
         }
+
+        try await stream.waitUntilAvailable()
 
         let dest = docs("\(safe(title)).mp4")
         phase = .downloading(label: "Downloading", progress: 0)
@@ -57,22 +58,20 @@ final class Downloader: ObservableObject {
 
     // MARK: - Best: separate AVC video + AAC audio, then native remux
     private func grabBest(_ streams: [Stream], title: String) async throws {
-        let videoStreams = streams.filter {
-            $0.includesVideoTrack && !$0.includesAudioTrack && $0.fileExtension == .mp4
-        }
-        let audioStreams = streams.filter {
-            !$0.includesVideoTrack && $0.includesAudioTrack && $0.fileExtension == .m4a
-        }
+        let video = streams.filterVideoOnly()
+            .filter { $0.fileExtension == .mp4 }
+            .highestResolutionStream()
+        let audio = streams.filterAudioOnly()
+            .filter { $0.fileExtension == .m4a }
+            .highestAudioBitrateStream()
 
-        guard let video = videoStreams.max(by: {
-                  ($0.videoResolution ?? 0) < ($1.videoResolution ?? 0)
-              }),
-              let audio = audioStreams.max(by: {
-                  ($0.bitrate ?? 0) < ($1.bitrate ?? 0)
-              }) else {
-            // No AVC/AAC pair (likely VP9/AV1-only). Fall back so there's still a file.
+        // No AVC/AAC pair (likely VP9/AV1-only). Fall back so there's still a file.
+        guard let video, let audio else {
             try await grabProgressive(streams, title: title); return
         }
+
+        try await video.waitUntilAvailable()
+        try await audio.waitUntilAvailable()
 
         let vTmp = tmp("v.mp4")
         let aTmp = tmp("a.m4a")
